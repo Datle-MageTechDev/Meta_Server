@@ -4,8 +4,17 @@
 // Minimal WebSocket (text frames only, no fragments) so the repo needs no new dependency.
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { createHandler, isLeaderboardPath } from './leaderboard/handler.js';
+import { createMemoryStore, createMongoStore } from './leaderboard/store.js';
 
 const PORT = Number(process.env.PORT || 8787);
+// Leaderboard store: MongoDB when MONGODB_URI is set (and reachable), else memory (lost on restart). Battle never waits on it.
+let store = createMemoryStore();
+if (process.env.MONGODB_URI) {
+  try { store = await createMongoStore(process.env.MONGODB_URI); console.log("leaderboard: MongoDB"); }
+  catch (error) { console.log("leaderboard: MongoDB failed, using memory:", error.message); }
+} else console.log("leaderboard: memory");
+const leaderboard = createHandler({ store, allowedOrigin: process.env.ALLOWED_ORIGIN || "*" });
 const players = new Map(); // socket -> { id, name, matchId }
 const matches = new Map(); // matchId -> { sockets: [host, guest], seq }
 const waiting = new Map(); // mode -> the socket waiting for an opponent in that queue
@@ -83,7 +92,10 @@ const readFrames = (socket, buffer) => {
   return buffer;
 };
 
-http.createServer((req, res) => { res.writeHead(req.url === '/' ? 200 : 404); res.end(req.url === '/' ? 'ok' : ''); }).on('upgrade', (req, socket) => {
+http.createServer((req, res) => {
+  if (isLeaderboardPath(new URL(req.url, 'http://localhost').pathname)) return leaderboard(req, res);
+  res.writeHead(req.url === '/' ? 200 : 404); res.end(req.url === '/' ? 'ok' : '');
+}).on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   players.set(socket, { id: nextId++, name: 'anon', matchId: null });
