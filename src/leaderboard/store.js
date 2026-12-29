@@ -9,10 +9,16 @@ const publicRow = (row, rank) => ({ rank, name: row.name, score: row.score, time
 export const createMongoStore = async (uri, dbName = 'sudoku') => {
   const { MongoClient } = await import('mongodb'); // loaded here so the memory store (and the tests) need no driver
   const client = new MongoClient(uri);
-  await client.connect();
-  const scores = client.db(dbName).collection('scores');
-  await scores.createIndex({ board: 1, deviceId: 1 }, { unique: true });
-  await scores.createIndex({ board: 1, score: -1, time: 1, at: 1 });
+  let scores;
+  try {
+    await client.connect();
+    scores = client.db(dbName).collection('scores');
+    await scores.createIndex({ board: 1, deviceId: 1 }, { unique: true });
+    await scores.createIndex({ board: 1, score: -1, time: 1, at: 1 });
+  } catch (error) {
+    await client.close(); // the caller retries with a new client
+    throw error;
+  }
   const sortOrder = { score: -1, time: 1, at: 1 };
   // shortcut: `at` has millisecond resolution, so two posts in one millisecond with equal score and time can share a rank.
   const rankOf = async row => 1 + await scores.countDocuments({

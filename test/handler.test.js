@@ -4,6 +4,7 @@ import http from 'node:http';
 import { createHandler } from '../src/leaderboard/handler.js';
 import { createRateLimiter } from '../src/leaderboard/rateLimit.js';
 import { createMemoryStore } from '../src/leaderboard/store.js';
+import { StoreUnavailable } from '../src/leaderboard/connect.js';
 
 const req = xff => ({ headers: xff ? { 'x-forwarded-for': xff } : {}, socket: { remoteAddress: '10.0.0.1' } });
 test('a forged left part does not reset the limit', () => {
@@ -29,4 +30,9 @@ test('route statuses', async t => {
   assert.equal((await post(url, 'x'.repeat(3000))).status, 413);
   assert.equal((await fetch(`${url}/api/v1/leaderboard/sudoku/8`)).status, 404);
   assert.equal((await fetch(`${url}/api/v1/scores`, { method: 'DELETE' })).status, 400);
+});
+
+test('database down answers 503', async t => {
+  const url = await serve(t, { submit: async () => { throw new StoreUnavailable(); } });
+  assert.equal((await post(url, JSON.stringify(score))).status, 503);
 });

@@ -2,6 +2,7 @@
 // Routes: GET /health, GET /api/v1/leaderboard/sudoku/{board}, POST and DELETE /api/v1/scores. Spec: the game repo's docs/online-protocol.md.
 import { boards, parseScore, isDeviceId } from './validate.js';
 import { createRateLimiter } from './rateLimit.js';
+import { StoreUnavailable } from './connect.js';
 
 const defaultLimit = 10;
 const maxLimit = 50;
@@ -70,6 +71,7 @@ export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048, tooM
 
     return send(404, { error: 'not found' });
   } catch (error) {
+    if (error instanceof StoreUnavailable) return send(503, { error: 'unavailable' });
     console.error(error);
     if (!response.headersSent) send(500, { error: 'server' });
   }
