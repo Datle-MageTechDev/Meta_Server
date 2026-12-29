@@ -19,8 +19,24 @@ const readBody = (request, maxBody) => new Promise((resolve, reject) => {
   request.on('error', reject);
 });
 
-/** Whether a request is one of the leaderboard's (the rest of the server answers the others). */
-export const isLeaderboardPath = pathname => pathname === '/health' || pathname.startsWith('/api/v1/');
+/** Whether a request is one of the leaderboard's (the rest of the server answers the others). Takes the raw request line's URL: no parsing, so nothing can throw. */
+export const isLeaderboardPath = rawUrl => {
+  const path = String(rawUrl).split('?')[0];
+  return path === '/health' || path.startsWith('/api/v1/');
+};
+
+// Writes (POST, DELETE) per client address: at most writeLimit in writeWindowMs. shortcut: per process and kept in memory, fine for one instance.
+const writeLimit = 30;
+const writeWindowMs = 60000;
+const writers = new Map(); // address -> { count, resetAt }
+const tooMany = request => {
+  const address = String(request.headers['x-forwarded-for'] || request.socket.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now();
+  if (writers.size > 10000) for (const [key, slot] of writers) if (slot.resetAt <= now) writers.delete(key);
+  const slot = writers.get(address);
+  if (!slot || slot.resetAt <= now) { writers.set(address, { count: 1, resetAt: now + writeWindowMs }); return false; }
+  return ++slot.count > writeLimit;
+};
 
 export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048 }) => async (request, response) => {
   const send = (status, body, headers = {}) => {
@@ -43,6 +59,8 @@ export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048 }) =>
       const deviceId = searchParams.get('deviceId');
       return send(200, await store.board(boardMatch[1], isDeviceId(deviceId) ? deviceId : null, limit));
     }
+
+    if (pathname === '/api/v1/scores' && (request.method === 'POST' || request.method === 'DELETE') && tooMany(request)) return send(429, { error: 'slow down' });
 
     if (pathname === '/api/v1/scores' && request.method === 'POST') {
       let body;

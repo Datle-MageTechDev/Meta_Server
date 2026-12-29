@@ -8,11 +8,14 @@ import { createHandler, isLeaderboardPath } from './leaderboard/handler.js';
 import { createMemoryStore, createMongoStore } from './leaderboard/store.js';
 
 const PORT = Number(process.env.PORT || 8787);
-// Leaderboard store: MongoDB when MONGODB_URI is set (and reachable), else memory (lost on restart). Battle never waits on it.
-let store = createMemoryStore();
+// Leaderboard store: memory (lost on restart) until MongoDB is connected, when MONGODB_URI is set. The port opens at once:
+// a slow or wrong database address never holds Battle up. Rows posted before the switch stay in memory and are lost.
+let current = createMemoryStore();
+const store = { submit: entry => current.submit(entry), board: (...args) => current.board(...args), remove: id => current.remove(id) };
 if (process.env.MONGODB_URI) {
-  try { store = await createMongoStore(process.env.MONGODB_URI); console.log("leaderboard: MongoDB"); }
-  catch (error) { console.log("leaderboard: MongoDB failed, using memory:", error.message); }
+  createMongoStore(process.env.MONGODB_URI).then(
+    mongo => { current = mongo; console.log("leaderboard: MongoDB"); },
+    error => console.log("leaderboard: MongoDB failed, staying on memory:", error.message));
 } else console.log("leaderboard: memory");
 const leaderboard = createHandler({ store, allowedOrigin: process.env.ALLOWED_ORIGIN || "*" });
 const players = new Map(); // socket -> { id, name, matchId }
@@ -93,7 +96,7 @@ const readFrames = (socket, buffer) => {
 };
 
 http.createServer((req, res) => {
-  if (isLeaderboardPath(new URL(req.url, 'http://localhost').pathname)) return leaderboard(req, res);
+  if (isLeaderboardPath(req.url)) return leaderboard(req, res);
   res.writeHead(req.url === '/' ? 200 : 404); res.end(req.url === '/' ? 'ok' : '');
 }).on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');

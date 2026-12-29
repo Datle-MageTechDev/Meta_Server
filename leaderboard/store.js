@@ -44,6 +44,9 @@ export const createMongoStore = async (uri, dbName = 'sudoku') => {
   };
 };
 
+// shortcut: a cap on the rows kept (the worst go first), so a flood of made-up device ids cannot fill the memory. The Mongo store has no cap.
+const maxMemoryRows = 3000;
+
 export const createMemoryStore = () => {
   const rows = new Map(); // `${board}|${deviceId}` -> { board, deviceId, name, score, time, at }
   let clock = 0; // a counter, not Date.now(): two posts in one millisecond still have an order
@@ -51,7 +54,14 @@ export const createMemoryStore = () => {
     async submit({ board, deviceId, name, score, time }) {
       const key = `${board}|${deviceId}`;
       const old = rows.get(key);
-      if (!old) rows.set(key, { board, deviceId, name, score, time, at: ++clock });
+      if (!old) {
+        rows.set(key, { board, deviceId, name, score, time, at: ++clock });
+        if (rows.size > maxMemoryRows) {
+          let worst = null;
+          for (const row of rows.values()) if (!worst || before(worst, row)) worst = row;
+          rows.delete(`${worst.board}|${worst.deviceId}`);
+        }
+      }
       else if (beats({ score, time }, old)) rows.set(key, { ...old, name, score, time, at: ++clock });
       else old.name = name;
     },
