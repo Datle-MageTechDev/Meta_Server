@@ -1,3 +1,5 @@
+import { GAME } from '../protocol.js';
+
 export const boards = ['4', '6', '9'];
 export const nameMaxLength = 16;
 export const deviceIdMaxLength = 64;
@@ -13,7 +15,7 @@ export const isDeviceId = (value) =>
 export const parseScore = (body, limits = defaultLimits) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'body must be an object' };
   const { game, board, score, time, name, deviceId } = body;
-  if (game !== 'sudoku') return { ok: false, error: 'unknown game' };
+  if (game !== GAME) return { ok: false, error: 'unknown game' };
   if (!boards.includes(board)) return { ok: false, error: 'unknown board' };
   if (!isInt(score, limits.maxScore)) return { ok: false, error: 'bad score' };
   if (!isInt(time, limits.maxTimeMs)) return { ok: false, error: 'bad time' };

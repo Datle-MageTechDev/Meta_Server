@@ -8,14 +8,15 @@ const setup = () => {
   const join = (name, mode = 'battle') => {
     const c = { name };
     mm.connect(c);
-    mm.message(c, { type: 'hello', payload: { name } });
-    mm.message(c, { type: 'queue.join', payload: { mode } });
+    mm.message(c, { ...env, type: 'hello', payload: { name } });
+    mm.message(c, { ...env, type: 'queue.join', payload: { mode } });
     return c;
   };
   const got = (conn, type) => out.filter((m) => m.conn === conn && m.type === type);
   return { mm, out, join, got };
 };
-const again = { type: 'queue.join', payload: { mode: 'battle' } };
+const env = { v: 1, game: 'sudoku' };
+const again = { ...env, type: 'queue.join', payload: { mode: 'battle' } };
 
 test('pairs two players, first is host', () => {
   const { join, got } = setup();
@@ -28,8 +29,8 @@ test('actions are numbered; a cursor goes to the opponent only', () => {
   const { mm, join, got } = setup();
   const a = join('a'),
     b = join('b');
-  mm.message(a, { type: 'match.action', payload: { move: 1 } });
-  mm.message(a, { type: 'match.action', payload: { cursor: { box: 0 } } });
+  mm.message(a, { ...env, type: 'match.action', payload: { move: 1 } });
+  mm.message(a, { ...env, type: 'match.action', payload: { cursor: { box: 0 } } });
   assert.deepEqual(
     got(a, 'match.event').map((m) => m.extra.seq),
     [1],
@@ -42,7 +43,7 @@ test('actions are numbered; a cursor goes to the opponent only', () => {
 test('one queue per player', () => {
   const { mm, join, got } = setup();
   const a = join('a', 'x');
-  mm.message(a, { type: 'queue.join', payload: { mode: 'y' } });
+  mm.message(a, { ...env, type: 'queue.join', payload: { mode: 'y' } });
   const b = join('b', 'x');
   assert.equal(got(b, 'match.found').length, 0);
 });
@@ -69,7 +70,7 @@ test('leave then queue again gives a new match', () => {
   const { mm, join, got } = setup();
   const a = join('a'),
     b = join('b');
-  mm.message(a, { type: 'match.leave' });
+  mm.message(a, { ...env, type: 'match.leave' });
   mm.message(a, again);
   const c = join('c');
   assert.equal(got(c, 'match.found').length, 1);
@@ -78,7 +79,7 @@ test('leave then queue again gives a new match', () => {
 test('junk is ignored and the name is capped', () => {
   const { mm, join, got } = setup();
   const a = join('a');
-  for (const junk of [null, 5, 'x', {}, { type: 'hello' }, { type: 'queue.join' }])
+  for (const junk of [null, 5, 'x', {}, { ...env, type: 'hello' }, { ...env, type: 'queue.join' }])
     assert.doesNotThrow(() => mm.message(a, junk));
   join('abcdefghijklmnopqrs');
   const c = join('c');

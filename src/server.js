@@ -4,13 +4,13 @@ import { createRateLimiter } from './leaderboard/rateLimit.js';
 import { attachSockets } from './match/socket.js';
 
 /** HTTP routes and the WebSocket on one server. Not listening yet. */
-export const createServer = ({ store, allowedOrigin = '*', proxyHops = 1, idleTimeoutMs, pingMs } = {}) => {
+export const createServer = ({ store, allowedOrigin = '*', proxyHops = 1, ...socketOptions } = {}) => {
   const leaderboard = createHandler({ store, allowedOrigin, tooMany: createRateLimiter({ proxyHops }) });
   const server = http.createServer((req, res) => {
     if (isLeaderboardPath(req.url)) return leaderboard(req, res);
     res.writeHead(req.url === '/' ? 200 : 404);
     res.end(req.url === '/' ? 'ok' : '');
   });
-  server.sockets = attachSockets(server, { idleTimeoutMs, pingMs });
+  server.sockets = attachSockets(server, { allowedOrigin, proxyHops, ...socketOptions });
   return server;
 };

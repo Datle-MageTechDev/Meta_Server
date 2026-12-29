@@ -1,5 +1,8 @@
 // Pairs two queued players, numbers each action (seq) and relays it to both. It knows no game rules and no sockets.
 import { nameMaxLength } from '../leaderboard/validate.js';
+import { GAME, PROTOCOL_VERSION } from '../protocol.js';
+
+const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
 export const createMatchmaker = ({ send }) => {
   const players = new Map(); // conn -> { id, name, matchId }
@@ -54,6 +57,10 @@ export const createMatchmaker = ({ send }) => {
     message(conn, data) {
       const player = players.get(conn);
       if (!player || !data || typeof data !== 'object') return;
+      if (data.v !== PROTOCOL_VERSION || data.game !== GAME) {
+        send(conn, 'error', { code: 'bad_envelope', message: 'unsupported version or game' }, {});
+        return;
+      }
       const { type, payload } = data;
       switch (type) {
         case 'hello': {
@@ -71,10 +78,10 @@ export const createMatchmaker = ({ send }) => {
           break;
         case 'match.action': {
           const match = matches.get(player.matchId);
-          if (!match) break;
+          if (!match || !isObject(payload)) break;
           const seq = ++match.seq;
           // A cursor is for the other player only: the sender already knows where it is.
-          const targets = payload?.cursor ? match.conns.filter((c) => c !== conn) : match.conns;
+          const targets = payload.cursor ? match.conns.filter((c) => c !== conn) : match.conns;
           for (const c of targets)
             send(c, 'match.event', { from: player.name, action: payload }, { matchId: player.matchId, seq });
           break;

@@ -7,13 +7,13 @@ import { createReconnectingStore } from './leaderboard/connect.js';
 try {
   process.loadEnvFile();
 } catch {} // .env is for local runs; hosts set the variables themselves
-const { port, mongoUri, allowedOrigin, proxyHops } = loadConfig();
+const { port, mongoUri, allowedOrigin, proxyHops, maxConnections } = loadConfig();
 
 // With a database configured there is no memory fallback: while it is down the leaderboard answers 503.
 const store = mongoUri ? createReconnectingStore({ connect: () => createMongoStore(mongoUri) }) : createMemoryStore();
 if (!mongoUri) console.log('leaderboard: memory');
 
-const server = createServer({ store, allowedOrigin, proxyHops });
+const server = createServer({ store, allowedOrigin, proxyHops, maxConnections });
 server.listen(port, () => console.log(`listening on ${port}`));
 
 // A deploy sends SIGTERM: tell the players, close everything, and do not hang on a stuck socket or database.
