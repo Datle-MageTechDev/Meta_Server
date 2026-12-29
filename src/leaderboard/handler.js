@@ -1,6 +1,7 @@
 // The leaderboard REST routes (a copy of META_Sudoku_Server/src/server.js, as a handler instead of its own server).
 // Routes: GET /health, GET /api/v1/leaderboard/sudoku/{board}, POST and DELETE /api/v1/scores. Spec: the game repo's docs/online-protocol.md.
 import { boards, parseScore, isDeviceId } from './validate.js';
+import { createRateLimiter } from './rateLimit.js';
 
 const defaultLimit = 10;
 const maxLimit = 50;
@@ -25,20 +26,7 @@ export const isLeaderboardPath = rawUrl => {
   return path === '/health' || path.startsWith('/api/v1/');
 };
 
-// Writes (POST, DELETE) per client address: at most writeLimit in writeWindowMs. shortcut: per process and kept in memory, fine for one instance.
-const writeLimit = 30;
-const writeWindowMs = 60000;
-const writers = new Map(); // address -> { count, resetAt }
-const tooMany = request => {
-  const address = String(request.headers['x-forwarded-for'] || request.socket.remoteAddress || '').split(',')[0].trim();
-  const now = Date.now();
-  if (writers.size > 10000) for (const [key, slot] of writers) if (slot.resetAt <= now) writers.delete(key);
-  const slot = writers.get(address);
-  if (!slot || slot.resetAt <= now) { writers.set(address, { count: 1, resetAt: now + writeWindowMs }); return false; }
-  return ++slot.count > writeLimit;
-};
-
-export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048 }) => async (request, response) => {
+export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048, tooMany = createRateLimiter() }) => async (request, response) => {
   const send = (status, body, headers = {}) => {
     response.writeHead(status, { 'Access-Control-Allow-Origin': allowedOrigin, 'Content-Type': 'application/json', ...headers });
     response.end(body === undefined ? undefined : JSON.stringify(body));
