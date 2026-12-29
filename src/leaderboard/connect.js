@@ -1,21 +1,25 @@
+import { log as logger } from '../log.js';
+
 export class StoreUnavailable extends Error {}
 
 /**
  * A store that connects in the background and retries. Calls wait for a running attempt; after a failed one they
  * reject with StoreUnavailable, so nothing is ever "saved" somewhere that will be lost.
  */
-export const createReconnectingStore = ({ connect, retryMs = 30000, log = console.log }) => {
+export const createReconnectingStore = ({ connect, retryMs = 30000, log = logger.info }) => {
   let ready,
     timer,
-    closed = false;
+    closed = false,
+    connected;
   const attempt = () => {
     ready = connect().then(
       (store) => {
-        log('leaderboard: database connected');
+        log('database connected');
+        connected = store;
         return store;
       },
       (error) => {
-        log('leaderboard: database failed, retrying:', error.message);
+        log('database failed, retrying', { error: error.message });
         if (!closed) timer = setTimeout(attempt, retryMs).unref();
         throw new StoreUnavailable(error.message);
       },
@@ -24,6 +28,7 @@ export const createReconnectingStore = ({ connect, retryMs = 30000, log = consol
   };
   attempt();
   return {
+    status: async () => (connected ? connected.status() : 'down'), // never waits
     submit: async (entry) => (await ready).submit(entry),
     board: async (...args) => (await ready).board(...args),
     remove: async (id) => (await ready).remove(id),

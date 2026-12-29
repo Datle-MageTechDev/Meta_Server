@@ -32,6 +32,17 @@ export const createMongoStore = async (uri, dbName = 'sudoku') => {
       ],
     }));
   return {
+    async status() {
+      const late = new Promise((resolve) => setTimeout(resolve, 2000, 'down').unref());
+      const ping = client
+        .db(dbName)
+        .command({ ping: 1 })
+        .then(
+          () => 'connected',
+          () => 'down',
+        );
+      return Promise.race([ping, late]);
+    },
     async submit({ board, deviceId, name, score, time }) {
       const key = { board, deviceId };
       const fresh = { name, score, time, at: new Date() };
@@ -70,6 +81,9 @@ export const createMemoryStore = () => {
   const rows = new Map(); // `${board}|${deviceId}` -> { board, deviceId, name, score, time, at }
   let clock = 0; // a counter, not Date.now(): two posts in one millisecond still have an order
   return {
+    async status() {
+      return 'memory';
+    },
     async submit({ board, deviceId, name, score, time }) {
       const key = `${board}|${deviceId}`;
       const old = rows.get(key);

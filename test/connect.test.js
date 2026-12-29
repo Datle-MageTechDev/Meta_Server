@@ -32,3 +32,8 @@ test('fails loud, then recovers', async () => {
   await new Promise((r) => setTimeout(r, 60));
   await s.submit(item);
 });
+
+test('status is down while still connecting, and does not wait', { timeout: 2000 }, async () => {
+  const s = createReconnectingStore({ connect: () => new Promise(() => {}), log() {} });
+  assert.equal(await s.status(), 'down');
+});

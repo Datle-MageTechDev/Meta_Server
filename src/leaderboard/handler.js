@@ -2,6 +2,7 @@
 import { boards, parseScore, isDeviceId } from './validate.js';
 import { createRateLimiter } from './rateLimit.js';
 import { StoreUnavailable } from './connect.js';
+import { log } from '../log.js';
 
 const defaultLimit = 10;
 const maxLimit = 50;
@@ -39,8 +40,18 @@ const preflight = {
 };
 
 // Each route returns [status, body].
-export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048, tooMany = createRateLimiter() }) => {
-  const health = async () => [200, { ok: true }];
+export const createHandler = ({
+  store,
+  allowedOrigin = '*',
+  maxBody = 2048,
+  tooMany = createRateLimiter(),
+  stats = () => ({}),
+}) => {
+  // Always 200 while the process is up: a failing health check makes the host restart it and kill live matches.
+  const health = async () => [
+    200,
+    { ok: true, database: await store.status(), ...stats(), uptimeSeconds: Math.round(process.uptime()) },
+  ];
 
   const readBoard = async (board, searchParams) => {
     if (!boards.includes(board)) return [404, { error: 'unknown board' }];
@@ -85,8 +96,9 @@ export const createHandler = ({ store, allowedOrigin = '*', maxBody = 2048, tooM
   };
 
   const failure = (error) => {
-    if (error instanceof StoreUnavailable) return [503, { error: 'unavailable' }];
-    console.error(error);
+    const lost = ['MongoNetworkError', 'MongoServerSelectionError'].includes(error.name);
+    if (error instanceof StoreUnavailable || lost) return [503, { error: 'unavailable' }];
+    log.error('request failed', { error });
     return [500, { error: 'server' }];
   };
 

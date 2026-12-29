@@ -40,3 +40,13 @@ test('database down answers 503', async (t) => {
   });
   assert.equal((await post(url, JSON.stringify(score))).status, 503);
 });
+
+test('a database lost after connecting answers 503', async (t) => {
+  const lost = Object.assign(new Error('gone'), { name: 'MongoNetworkError' });
+  const url = await serve(t, {
+    submit: async () => {
+      throw lost;
+    },
+  });
+  assert.equal((await post(url, JSON.stringify(score))).status, 503);
+});

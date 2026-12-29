@@ -5,7 +5,12 @@ import { attachSockets } from './match/socket.js';
 
 /** HTTP routes and the WebSocket on one server. Not listening yet. */
 export const createServer = ({ store, allowedOrigin = '*', proxyHops = 1, ...socketOptions } = {}) => {
-  const leaderboard = createHandler({ store, allowedOrigin, tooMany: createRateLimiter({ proxyHops }) });
+  const leaderboard = createHandler({
+    store,
+    allowedOrigin,
+    tooMany: createRateLimiter({ proxyHops }),
+    stats: () => server.sockets.stats(),
+  });
   const server = http.createServer((req, res) => {
     if (isLeaderboardPath(req.url)) return leaderboard(req, res);
     res.writeHead(req.url === '/' ? 200 : 404);

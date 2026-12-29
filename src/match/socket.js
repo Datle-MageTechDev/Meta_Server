@@ -3,6 +3,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createMatchmaker } from './matchmaker.js';
 import { clientAddress } from '../clientAddress.js';
 import { GAME, PROTOCOL_VERSION } from '../protocol.js';
+import { log } from '../log.js';
 
 const send = (socket, type, payload, extra) => {
   if (socket.readyState === WebSocket.OPEN)
@@ -38,16 +39,21 @@ export const attachSockets = (
     pingMs = 15000,
   } = {},
 ) => {
-  const matchmaker = createMatchmaker({ send });
+  const matchmaker = createMatchmaker({ send, log });
   const perAddress = new Map(); // address -> open connections
   const origin = allowedOrigin.replace(/\/$/, '');
 
   // Browsers always send Origin. A client without one is not a browser and could forge it anyway, so it is let in.
+  const refusal = (req) => {
+    if (origin !== '*' && req.headers.origin && req.headers.origin !== origin) return [403, 'origin'];
+    if (wss.clients.size >= maxConnections) return [503, 'server full'];
+    if ((perAddress.get(clientAddress(req, proxyHops)) || 0) >= maxPerAddress) return [429, 'too many per address'];
+  };
   const verifyClient = ({ req }, done) => {
-    if (origin !== '*' && req.headers.origin && req.headers.origin !== origin) return done(false, 403);
-    if (wss.clients.size >= maxConnections) return done(false, 503);
-    if ((perAddress.get(clientAddress(req, proxyHops)) || 0) >= maxPerAddress) return done(false, 429);
-    done(true);
+    const refused = refusal(req);
+    if (!refused) return done(true);
+    log.warn('connection refused', { reason: refused[1] });
+    done(false, refused[0]);
   };
   const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16384, verifyClient });
 
@@ -61,13 +67,16 @@ export const attachSockets = (
     socket.on('pong', () => idle.refresh());
     socket.on('message', (data, isBinary) => {
       if (socket.readyState !== WebSocket.OPEN) return;
-      if (!allow()) return socket.close(1008, 'too many messages');
+      if (!allow()) {
+        log.warn('connection closed', { reason: 'too many messages' });
+        return socket.close(1008, 'too many messages');
+      }
       idle.refresh();
       if (isBinary) return;
       try {
         matchmaker.message(socket, JSON.parse(data));
-      } catch (error) {
-        console.log('bad message', error.message);
+      } catch {
+        log.warn('bad message'); // the parse error would quote the message
       }
     });
     socket.on('close', () => {
@@ -78,7 +87,8 @@ export const attachSockets = (
       else perAddress.delete(address);
       matchmaker.disconnect(socket);
     });
-    socket.on('error', (error) => console.log('socket error', error.message)); // ws closes it; without a listener the process dies
+    socket.on('error', (error) => log.warn('socket error', { error: error.message })); // ws closes it; without a listener the process dies
   });
+  wss.stats = matchmaker.stats;
   return wss;
 };

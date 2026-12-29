@@ -4,7 +4,7 @@ import { GAME, PROTOCOL_VERSION } from '../protocol.js';
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
-export const createMatchmaker = ({ send }) => {
+export const createMatchmaker = ({ send, log = { info() {} } }) => {
   const players = new Map(); // conn -> { id, name, matchId }
   const matches = new Map(); // matchId -> { conns: [host, guest], seq }
   const waiting = new Map(); // mode -> the conn waiting for an opponent in that queue
@@ -18,6 +18,7 @@ export const createMatchmaker = ({ send }) => {
     const match = matches.get(matchId);
     if (!match) return;
     matches.delete(matchId);
+    log.info('match ended', { matchId, reason });
     for (const c of match.conns) {
       const player = players.get(c);
       if (player) player.matchId = null;
@@ -38,6 +39,7 @@ export const createMatchmaker = ({ send }) => {
     const matchId = `m${nextId++}`;
     const conns = [other, conn];
     matches.set(matchId, { conns, seq: 0 });
+    log.info('match started', { matchId, mode: mode.slice(0, 32) });
     conns.forEach((c, i) => {
       players.get(c).matchId = matchId;
       send(
@@ -50,6 +52,7 @@ export const createMatchmaker = ({ send }) => {
   };
 
   return {
+    stats: () => ({ players: players.size, matches: matches.size, waiting: waiting.size }),
     connect(conn) {
       const id = nextId++;
       players.set(conn, { id, name: `Player#${id}`, matchId: null });

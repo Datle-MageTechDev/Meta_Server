@@ -55,7 +55,7 @@ const serve = async (t, options = {}) => {
 test('http: root and health', { timeout: 5000 }, async (t) => {
   const { url } = await serve(t);
   assert.equal(await (await fetch(url)).text(), 'ok');
-  assert.deepEqual(await (await fetch(`${url}/health`)).json(), { ok: true });
+  assert.equal((await (await fetch(`${url}/health`)).json()).ok, true);
   assert.equal((await fetch(`${url}/nope`)).status, 404);
 });
 test('pair and relay over the wire', { timeout: 5000 }, async (t) => {
@@ -99,4 +99,12 @@ test('a client that sends nothing but answers pings stays (hidden page)', { time
   const quiet = await client();
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(quiet.ws.readyState, quiet.ws.OPEN);
+});
+test('health reports the database and the matches', { timeout: 5000 }, async (t) => {
+  const { url, pair } = await serve(t);
+  await pair();
+  const health = await (await fetch(`${url}/health`)).json();
+  assert.ok(health.uptimeSeconds >= 0);
+  delete health.uptimeSeconds;
+  assert.deepEqual(health, { ok: true, database: 'memory', players: 2, matches: 1, waiting: 0 });
 });

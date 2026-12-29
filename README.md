@@ -30,6 +30,10 @@ Node 20.19 or newer. `npm install`, then `npm start`; `npm test` runs the tests.
 | `ALLOWED_ORIGIN`     | `*`     | the game's origin, for CORS                                                |
 | `TRUSTED_PROXY_HOPS` | 1       | which `x-forwarded-for` entry, from the right, is the player; 0 = no proxy |
 
+`MAX_CONNECTIONS` (default 500) caps WebSocket connections; one address may hold 20. A connection sending more than 30 messages a second (burst 60) is closed. With `ALLOWED_ORIGIN` set, other web pages are refused.
+
+`GET /health` always answers 200 while the process is up, with `database` (`memory`, `connected`, `down`), `players`, `matches`, `waiting` and `uptimeSeconds`. Logs are one JSON object per line.
+
 A local `.env` is read if present (see `.env.example`).
 
 With `MONGODB_URI` scores are kept in MongoDB (database `sudoku`, collection `scores`). While the database cannot be reached the server retries every 30 s and the leaderboard answers `503`; Battle keeps working.
@@ -48,4 +52,4 @@ After the first deploy, log the `x-forwarded-for` header once from a device whos
 2. Database Access: add a user with a password (read and write to any database).
 3. Network Access: add `0.0.0.0/0` (Render has no fixed address).
 4. Connect > Drivers: copy `mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/`. Keep it secret.
-5. Render > the service > Environment: add `MONGODB_URI` with that string. Redeploy. The log says `leaderboard: database connected`.
+5. Render > the service > Environment: add `MONGODB_URI` with that string. Redeploy. The log says `database connected`.
