@@ -1,13 +1,38 @@
 # Meta_Server
 
-Temporary server for Sudoku Lens, two jobs in one process:
+Game server for Sudoku Lens, two jobs in one Node process:
 
-- **Battle matchmaking relay**: WebSocket `/ws`. `GET /` answers `ok` (use it to wake the host).
-- **Leaderboard**: REST under `/api/v1` (`GET /health`, `GET /api/v1/leaderboard/sudoku/{board}?limit=&deviceId=`, `POST /api/v1/scores`, `DELETE /api/v1/scores?deviceId=`). Spec: the game repo's `docs/online-protocol.md`. Code in `leaderboard/` is a copy of `META_Sudoku_Server/src`.
+- **Battle matchmaking relay**: WebSocket `/ws`. It pairs players, numbers messages and relays them; game rules live in the client. `GET /` answers `ok` (use it to wake the host).
+- **Leaderboard**: REST under `/api/v1` (`GET /api/v1/leaderboard/sudoku/{board}?limit=&deviceId=`, `POST /api/v1/scores`, `DELETE /api/v1/scores?deviceId=`), plus `GET /health`.
 
-Run: `npm install`, then `npm start` (port from `PORT`, default 8787). Without `MONGODB_URI` scores live in memory (lost on restart or when Render sleeps). With it they are kept in MongoDB (database `sudoku`, collection `scores`, indexes made on first start); if the database cannot be reached the server logs it and falls back to memory, so Battle still works.
+Protocol spec: the game repo's `docs/online-protocol.md`.
 
-Env: `PORT`, `MONGODB_URI`, `ALLOWED_ORIGIN` (the game's origin for CORS; default `*`). See `.env.example`.
+## Layout
+
+```
+src/index.js             boot: config, store, listen, shutdown
+src/config.js            env -> config
+src/server.js            HTTP routes + WebSocket
+src/match/matchmaker.js  queues and matches, no I/O
+src/match/socket.js      WebSocket transport, idle timeout
+src/leaderboard/         routes, rate limit, stores, input checks
+test/                    node --test
+```
+
+## Run
+
+Node 20.19 or newer. `npm install`, then `npm start`; `npm test` runs the tests.
+
+| Env | Default | Meaning |
+|---|---|---|
+| `PORT` | 8787 | listen port |
+| `MONGODB_URI` | empty | empty: scores live in memory (lost on restart) |
+| `ALLOWED_ORIGIN` | `*` | the game's origin, for CORS |
+| `TRUSTED_PROXY_HOPS` | 1 | which `x-forwarded-for` entry, from the right, is the player; 0 = no proxy |
+
+A local `.env` is read if present (see `.env.example`).
+
+With `MONGODB_URI` scores are kept in MongoDB (database `sudoku`, collection `scores`). While the database cannot be reached the server retries every 30 s and the leaderboard answers `503`; Battle keeps working.
 
 ## Deploy on Render
 New > Web Service > this repo. Build command `npm install`, start command `npm start`, instance type Free.

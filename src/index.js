@@ -11,4 +11,16 @@ const { port, mongoUri, allowedOrigin, proxyHops } = loadConfig();
 const store = mongoUri ? createReconnectingStore({ connect: () => createMongoStore(mongoUri) }) : createMemoryStore();
 if (!mongoUri) console.log('leaderboard: memory');
 
-createServer({ store, allowedOrigin, proxyHops }).listen(port, () => console.log(`listening on ${port}`));
+const server = createServer({ store, allowedOrigin, proxyHops });
+server.listen(port, () => console.log(`listening on ${port}`));
+
+// A deploy sends SIGTERM: tell the players, close everything, and do not hang on a stuck socket or database.
+const shutdown = () => {
+  setTimeout(() => process.exit(0), 5000).unref();
+  for (const socket of server.sockets.clients) socket.close(1001);
+  server.close();
+  server.closeAllConnections();
+  store.close().catch(error => console.log('store close failed:', error.message));
+};
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
