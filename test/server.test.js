@@ -10,8 +10,8 @@ const serve = async (t, options = {}) => {
   const clients = [];
   t.after(() => { for (const c of clients) c.ws.terminate(); server.close(); });
   const host = `localhost:${server.address().port}`;
-  const client = async () => {
-    const ws = new WebSocket(`ws://${host}/ws`);
+  const client = async options => {
+    const ws = new WebSocket(`ws://${host}/ws`, options);
     const inbox = [], waiters = [];
     ws.on('message', data => { inbox.push(JSON.parse(data)); waiters.splice(0).forEach(w => w()); });
     const next = async type => {
@@ -27,8 +27,8 @@ const serve = async (t, options = {}) => {
     await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
     return c;
   };
-  const pair = async () => {
-    const a = await client(), b = await client();
+  const pair = async options => {
+    const a = await client(options), b = await client();
     for (const c of [a, b]) { c.send('hello', { name: 'n' }); await c.next('hello.ok'); }
     a.send('queue.join', { mode: 'battle' }); await a.next('queue.waiting');
     b.send('queue.join', { mode: 'battle' });
@@ -53,7 +53,7 @@ test('pair and relay over the wire', { timeout: 5000 }, async t => {
 });
 test('a silent client is dropped and the opponent is told', { timeout: 5000 }, async t => {
   const { pair } = await serve(t, { idleTimeoutMs: 200 });
-  const { a, b } = await pair();
+  const { a, b } = await pair({ autoPong: false });
   const keep = setInterval(() => b.send('ping'), 50);
   t.after(() => clearInterval(keep));
   await new Promise(resolve => a.ws.once('close', resolve));
@@ -69,4 +69,10 @@ test('junk, binary and oversized frames do not take the server down', { timeout:
   const good = await client();
   good.send('hello', { name: 'n' });
   assert.ok(await good.next('hello.ok'));
+});
+test('a client that sends nothing but answers pings stays (hidden page)', { timeout: 5000 }, async t => {
+  const { client } = await serve(t, { idleTimeoutMs: 200, pingMs: 50 });
+  const quiet = await client();
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(quiet.ws.readyState, quiet.ws.OPEN);
 });

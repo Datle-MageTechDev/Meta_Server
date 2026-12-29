@@ -39,9 +39,11 @@ New > Web Service > this repo. Build command `npm install`, start command `npm s
 Then in the game (`src/Script/Config/GameConfig.ts`): `onlineTuning.devSocketUrl` = `wss://<app>.onrender.com/ws`, and `onlineTuning.apiUrl` = `https://<app>.onrender.com` (no `/api/v1`, no trailing slash).
 The free plan sleeps when idle; the first call after a quiet spell takes 30 to 60 seconds.
 
+After the first deploy, log the `x-forwarded-for` header once from a device whose public IP you know, and set `TRUSTED_PROXY_HOPS` to that IP's position counted from the right. A wrong value makes players share one write limit.
+
 ## MongoDB Atlas (free M0, no card)
 1. mongodb.com/atlas: create a project and a free **M0** cluster.
 2. Database Access: add a user with a password (read and write to any database).
 3. Network Access: add `0.0.0.0/0` (Render has no fixed address).
 4. Connect > Drivers: copy `mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/`. Keep it secret.
-5. Render > the service > Environment: add `MONGODB_URI` with that string. Redeploy. The log says `leaderboard: MongoDB`.
+5. Render > the service > Environment: add `MONGODB_URI` with that string. Redeploy. The log says `leaderboard: database connected`.
