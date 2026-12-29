@@ -42,7 +42,7 @@ test('database down answers 503', async (t) => {
 });
 
 test('a database lost after connecting answers 503', async (t) => {
-  const lost = Object.assign(new Error('gone'), { name: 'MongoNetworkError' });
+  const lost = Object.assign(new Error('gone'), { name: 'MongoNetworkTimeoutError' });
   const url = await serve(t, {
     submit: async () => {
       throw lost;

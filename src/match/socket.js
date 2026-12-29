@@ -32,20 +32,19 @@ export const attachSockets = (
     allowedOrigin = '*',
     proxyHops = 1,
     maxConnections = 500,
-    maxPerAddress = 20,
+    maxPerAddress = maxConnections, // off unless set: needs the right proxyHops
     messagesPerSecond = 30,
-    burst = 60,
+    burst = 600, // what a link stalled for the whole idle timeout delivers at once
     idleTimeoutMs = 45000,
     pingMs = 15000,
   } = {},
 ) => {
   const matchmaker = createMatchmaker({ send, log });
   const perAddress = new Map(); // address -> open connections
-  const origin = allowedOrigin.replace(/\/$/, '');
 
   // Browsers always send Origin. A client without one is not a browser and could forge it anyway, so it is let in.
   const refusal = (req) => {
-    if (origin !== '*' && req.headers.origin && req.headers.origin !== origin) return [403, 'origin'];
+    if (allowedOrigin !== '*' && req.headers.origin && req.headers.origin !== allowedOrigin) return [403, 'origin'];
     if (wss.clients.size >= maxConnections) return [503, 'server full'];
     if ((perAddress.get(clientAddress(req, proxyHops)) || 0) >= maxPerAddress) return [429, 'too many per address'];
   };

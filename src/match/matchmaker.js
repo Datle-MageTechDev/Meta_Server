@@ -39,7 +39,7 @@ export const createMatchmaker = ({ send, log = { info() {} } }) => {
     const matchId = `m${nextId++}`;
     const conns = [other, conn];
     matches.set(matchId, { conns, seq: 0 });
-    log.info('match started', { matchId, mode: mode.slice(0, 32) });
+    log.info('match started', { matchId });
     conns.forEach((c, i) => {
       players.get(c).matchId = matchId;
       send(

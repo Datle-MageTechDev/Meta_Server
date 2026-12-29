@@ -16,13 +16,13 @@ process.on('unhandledRejection', fatal);
 try {
   process.loadEnvFile();
 } catch {} // .env is for local runs; hosts set the variables themselves
-const { port, mongoUri, allowedOrigin, proxyHops, maxConnections } = loadConfig();
+const { port, mongoUri, allowedOrigin, proxyHops, maxConnections, maxPerAddress } = loadConfig();
 
 // With a database configured there is no memory fallback: while it is down the leaderboard answers 503.
 const store = mongoUri ? createReconnectingStore({ connect: () => createMongoStore(mongoUri) }) : createMemoryStore();
 if (!mongoUri) log.info('leaderboard in memory');
 
-const server = createServer({ store, allowedOrigin, proxyHops, maxConnections });
+const server = createServer({ store, allowedOrigin, proxyHops, maxConnections, maxPerAddress });
 server.listen(port, () => log.info('listening', { port }));
 
 // A deploy sends SIGTERM: tell the players, close everything, and do not hang on a stuck socket or database.

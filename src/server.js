@@ -5,9 +5,10 @@ import { attachSockets } from './match/socket.js';
 
 /** HTTP routes and the WebSocket on one server. Not listening yet. */
 export const createServer = ({ store, allowedOrigin = '*', proxyHops = 1, ...socketOptions } = {}) => {
+  const origin = allowedOrigin.replace(/\/$/, '');
   const leaderboard = createHandler({
     store,
-    allowedOrigin,
+    allowedOrigin: origin,
     tooMany: createRateLimiter({ proxyHops }),
     stats: () => server.sockets.stats(),
   });
@@ -16,6 +17,6 @@ export const createServer = ({ store, allowedOrigin = '*', proxyHops = 1, ...soc
     res.writeHead(req.url === '/' ? 200 : 404);
     res.end(req.url === '/' ? 'ok' : '');
   });
-  server.sockets = attachSockets(server, { allowedOrigin, proxyHops, ...socketOptions });
+  server.sockets = attachSockets(server, { allowedOrigin: origin, proxyHops, ...socketOptions });
   return server;
 };

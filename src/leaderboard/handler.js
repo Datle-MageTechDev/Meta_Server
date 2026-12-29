@@ -96,7 +96,7 @@ export const createHandler = ({
   };
 
   const failure = (error) => {
-    const lost = ['MongoNetworkError', 'MongoServerSelectionError'].includes(error.name);
+    const lost = /^Mongo(Network|ServerSelection|PoolCleared)/.test(error.name);
     if (error instanceof StoreUnavailable || lost) return [503, { error: 'unavailable' }];
     log.error('request failed', { error });
     return [500, { error: 'server' }];

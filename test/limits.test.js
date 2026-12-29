@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { createServer } from '../src/server.js';
 import { createMemoryStore } from '../src/leaderboard/store.js';
+import { loadConfig } from '../src/config.js';
 
 const serve = async (t, options = {}) => {
   const server = createServer({ store: createMemoryStore(), ...options }).listen(0);
@@ -52,12 +53,12 @@ test('total connections are capped', { timeout: 5000 }, async (t) => {
 test('a burst within the bucket is fine, a flood is cut', { timeout: 5000 }, async (t) => {
   const connect = await serve(t);
   const calm = await connect();
-  for (let i = 0; i < 40; i++) send(calm, 'ping');
+  for (let i = 0; i < 100; i++) send(calm, 'ping'); // a 10 s stall delivered at once
   await wait(200);
   assert.equal(calm.readyState, calm.OPEN);
   const flood = await connect();
   const closed = new Promise((resolve) => flood.once('close', resolve));
-  for (let i = 0; i < 100; i++) send(flood, 'ping');
+  for (let i = 0; i < 1000; i++) send(flood, 'ping');
   assert.equal(await closed, 1008);
 });
 test('another version or game gets an error and is not handled', { timeout: 5000 }, async (t) => {
@@ -79,4 +80,25 @@ test('an action that is not an object reaches nobody', { timeout: 5000 }, async 
   send(a, 'match.action', [1]);
   await wait(100);
   assert.ok(!types(b).includes('match.event'));
+});
+
+test(
+  'no per-address cap until it is set: a wrong proxy count must not lock players out',
+  { timeout: 5000 },
+  async (t) => {
+    const connect = await serve(t);
+    for (let i = 0; i < 21; i++) assert.equal(typeof (await connect()), 'object');
+  },
+);
+test('a trailing slash in the origin does not reach the REST header', { timeout: 5000 }, async (t) => {
+  const server = createServer({ store: createMemoryStore(), allowedOrigin: 'https://game.example/' }).listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => server.close());
+  const response = await fetch(`http://localhost:${server.address().port}/health`);
+  assert.equal(response.headers.get('access-control-allow-origin'), 'https://game.example');
+});
+test('a mistyped limit falls back to the default', () => {
+  assert.equal(loadConfig({ MAX_CONNECTIONS: 'abc' }).maxConnections, 500);
+  assert.equal(loadConfig({}).maxPerAddress, 500);
+  assert.equal(loadConfig({ MAX_PER_ADDRESS: '20' }).maxPerAddress, 20);
 });

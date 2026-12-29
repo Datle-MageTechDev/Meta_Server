@@ -30,7 +30,9 @@ Node 20.19 or newer. `npm install`, then `npm start`; `npm test` runs the tests.
 | `ALLOWED_ORIGIN`     | `*`     | the game's origin, for CORS                                                |
 | `TRUSTED_PROXY_HOPS` | 1       | which `x-forwarded-for` entry, from the right, is the player; 0 = no proxy |
 
-`MAX_CONNECTIONS` (default 500) caps WebSocket connections; one address may hold 20. A connection sending more than 30 messages a second (burst 60) is closed. With `ALLOWED_ORIGIN` set, other web pages are refused.
+`MAX_CONNECTIONS` (default 500) caps WebSocket connections. `MAX_PER_ADDRESS` (off by default) caps them per address: set it (20 is enough) only after `TRUSTED_PROXY_HOPS` is confirmed, or players behind one proxy lock each other out. A connection sending more than 30 messages a second (burst 600) is closed.
+
+With `ALLOWED_ORIGIN` set, other web pages are refused, on `/ws` and REST. Keep `*` while the game is served from more than one address (only one origin can be set).
 
 `GET /health` always answers 200 while the process is up, with `database` (`memory`, `connected`, `down`), `players`, `matches`, `waiting` and `uptimeSeconds`. Logs are one JSON object per line.
 
@@ -44,7 +46,7 @@ New > Web Service > this repo. Build command `npm install`, start command `npm s
 Then in the game (`src/Script/Config/GameConfig.ts`): `onlineTuning.devSocketUrl` = `wss://<app>.onrender.com/ws`, and `onlineTuning.apiUrl` = `https://<app>.onrender.com` (no `/api/v1`, no trailing slash).
 The free plan sleeps when idle; the first call after a quiet spell takes 30 to 60 seconds.
 
-After the first deploy, log the `x-forwarded-for` header once from a device whose public IP you know, and set `TRUSTED_PROXY_HOPS` to that IP's position counted from the right. A wrong value makes players share one write limit.
+After the first deploy, log the `x-forwarded-for` header once from a device whose public IP you know, and set `TRUSTED_PROXY_HOPS` to that IP's position counted from the right. A wrong value makes players share one write limit (and one connection limit, when `MAX_PER_ADDRESS` is set).
 
 ## MongoDB Atlas (free M0, no card)
 
