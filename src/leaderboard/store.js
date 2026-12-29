@@ -1,7 +1,7 @@
 // A store keeps one best row per (board, deviceId). Order: score high to low, then time short to long, then first posted.
 // Store = { submit(entry), board(boardId, deviceId, limit), remove(deviceId), close() }
 
-const before = (a, b) => a.score !== b.score ? a.score > b.score : a.time !== b.time ? a.time < b.time : a.at < b.at;
+const before = (a, b) => (a.score !== b.score ? a.score > b.score : a.time !== b.time ? a.time < b.time : a.at < b.at);
 const beats = (entry, old) => entry.score > old.score || (entry.score === old.score && entry.time < old.time);
 const publicRow = (row, rank) => ({ rank, name: row.name, score: row.score, time: row.time });
 
@@ -21,10 +21,16 @@ export const createMongoStore = async (uri, dbName = 'sudoku') => {
   }
   const sortOrder = { score: -1, time: 1, at: 1 };
   // shortcut: `at` has millisecond resolution, so two posts in one millisecond with equal score and time can share a rank.
-  const rankOf = async row => 1 + await scores.countDocuments({
-    board: row.board,
-    $or: [{ score: { $gt: row.score } }, { score: row.score, time: { $lt: row.time } }, { score: row.score, time: row.time, at: { $lt: row.at } }],
-  });
+  const rankOf = async (row) =>
+    1 +
+    (await scores.countDocuments({
+      board: row.board,
+      $or: [
+        { score: { $gt: row.score } },
+        { score: row.score, time: { $lt: row.time } },
+        { score: row.score, time: row.time, at: { $lt: row.at } },
+      ],
+    }));
   return {
     async submit({ board, deviceId, name, score, time }) {
       const key = { board, deviceId };
@@ -36,7 +42,10 @@ export const createMongoStore = async (uri, dbName = 'sudoku') => {
         if (error?.code !== 11000) throw error; // two first posts raced: the other won, treat ours as an update
       }
       // One conditional write, so two racing posts never downgrade the stored best.
-      const better = await scores.updateOne({ ...key, $or: [{ score: { $lt: score } }, { score, time: { $gt: time } }] }, { $set: fresh });
+      const better = await scores.updateOne(
+        { ...key, $or: [{ score: { $lt: score } }, { score, time: { $gt: time } }] },
+        { $set: fresh },
+      );
       if (!better.matchedCount) await scores.updateOne(key, { $set: { name } });
     },
     async board(boardId, deviceId, limit) {
@@ -45,8 +54,12 @@ export const createMongoStore = async (uri, dbName = 'sudoku') => {
       const row = (doc, rank) => ({ rank, name: doc.name, score: doc.score, time: doc.time });
       return { top: top.map((doc, i) => row(doc, i + 1)), you: mine ? row(mine, await rankOf(mine)) : null };
     },
-    async remove(deviceId) { return (await scores.deleteMany({ deviceId })).deletedCount; },
-    async close() { await client.close(); },
+    async remove(deviceId) {
+      return (await scores.deleteMany({ deviceId })).deletedCount;
+    },
+    async close() {
+      await client.close();
+    },
   };
 };
 
@@ -67,13 +80,12 @@ export const createMemoryStore = () => {
           for (const row of rows.values()) if (!worst || before(worst, row)) worst = row;
           rows.delete(`${worst.board}|${worst.deviceId}`);
         }
-      }
-      else if (beats({ score, time }, old)) rows.set(key, { ...old, name, score, time, at: ++clock });
+      } else if (beats({ score, time }, old)) rows.set(key, { ...old, name, score, time, at: ++clock });
       else old.name = name;
     },
     async board(boardId, deviceId, limit) {
-      const sorted = [...rows.values()].filter(row => row.board === boardId).sort((a, b) => before(a, b) ? -1 : 1);
-      const index = deviceId ? sorted.findIndex(row => row.deviceId === deviceId) : -1;
+      const sorted = [...rows.values()].filter((row) => row.board === boardId).sort((a, b) => (before(a, b) ? -1 : 1));
+      const index = deviceId ? sorted.findIndex((row) => row.deviceId === deviceId) : -1;
       return {
         top: sorted.slice(0, limit).map((row, i) => publicRow(row, i + 1)),
         you: index < 0 ? null : publicRow(sorted[index], index + 1),
@@ -81,7 +93,11 @@ export const createMemoryStore = () => {
     },
     async remove(deviceId) {
       let removed = 0;
-      for (const [key, row] of rows) if (row.deviceId === deviceId) { rows.delete(key); removed++; }
+      for (const [key, row] of rows)
+        if (row.deviceId === deviceId) {
+          rows.delete(key);
+          removed++;
+        }
       return removed;
     },
     async close() {},

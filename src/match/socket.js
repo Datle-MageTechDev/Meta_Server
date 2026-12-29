@@ -3,7 +3,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createMatchmaker } from './matchmaker.js';
 
 const send = (socket, type, payload, extra) => {
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ v: 1, game: 'sudoku', type, payload, ...extra }));
+  if (socket.readyState === WebSocket.OPEN)
+    socket.send(JSON.stringify({ v: 1, game: 'sudoku', type, payload, ...extra }));
 };
 
 /**
@@ -13,7 +14,7 @@ const send = (socket, type, payload, extra) => {
 export const attachSockets = (httpServer, { idleTimeoutMs = 45000, pingMs = 15000 } = {}) => {
   const matchmaker = createMatchmaker({ send });
   const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16384 });
-  wss.on('connection', socket => {
+  wss.on('connection', (socket) => {
     matchmaker.connect(socket);
     const idle = setTimeout(() => socket.terminate(), idleTimeoutMs);
     const beat = setInterval(() => socket.ping(), pingMs);
@@ -21,10 +22,18 @@ export const attachSockets = (httpServer, { idleTimeoutMs = 45000, pingMs = 1500
     socket.on('message', (data, isBinary) => {
       idle.refresh();
       if (isBinary) return;
-      try { matchmaker.message(socket, JSON.parse(data)); } catch (error) { console.log('bad message', error.message); }
+      try {
+        matchmaker.message(socket, JSON.parse(data));
+      } catch (error) {
+        console.log('bad message', error.message);
+      }
     });
-    socket.on('close', () => { clearTimeout(idle); clearInterval(beat); matchmaker.disconnect(socket); });
-    socket.on('error', error => console.log('socket error', error.message)); // ws closes it; without a listener the process dies
+    socket.on('close', () => {
+      clearTimeout(idle);
+      clearInterval(beat);
+      matchmaker.disconnect(socket);
+    });
+    socket.on('error', (error) => console.log('socket error', error.message)); // ws closes it; without a listener the process dies
   });
   return wss;
 };

@@ -8,7 +8,8 @@ export const createServer = ({ store, allowedOrigin = '*', proxyHops = 1, idleTi
   const leaderboard = createHandler({ store, allowedOrigin, tooMany: createRateLimiter({ proxyHops }) });
   const server = http.createServer((req, res) => {
     if (isLeaderboardPath(req.url)) return leaderboard(req, res);
-    res.writeHead(req.url === '/' ? 200 : 404); res.end(req.url === '/' ? 'ok' : '');
+    res.writeHead(req.url === '/' ? 200 : 404);
+    res.end(req.url === '/' ? 'ok' : '');
   });
   server.sockets = attachSockets(server, { idleTimeoutMs, pingMs });
   return server;

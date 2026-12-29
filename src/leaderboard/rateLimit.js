@@ -5,13 +5,16 @@
  */
 export const createRateLimiter = ({ limit = 30, windowMs = 60000, proxyHops = 1 } = {}) => {
   const slots = new Map(); // address -> { count, resetAt }
-  return request => {
+  return (request) => {
     const forwarded = String(request.headers['x-forwarded-for'] || '').split(',');
     const address = (proxyHops > 0 && forwarded.at(-proxyHops)?.trim()) || String(request.socket.remoteAddress || '');
     const now = Date.now();
     if (slots.size > 10000) for (const [key, slot] of slots) if (slot.resetAt <= now) slots.delete(key);
     const slot = slots.get(address);
-    if (!slot || slot.resetAt <= now) { slots.set(address, { count: 1, resetAt: now + windowMs }); return false; }
+    if (!slot || slot.resetAt <= now) {
+      slots.set(address, { count: 1, resetAt: now + windowMs });
+      return false;
+    }
     return ++slot.count > limit;
   };
 };

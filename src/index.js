@@ -4,7 +4,9 @@ import { createServer } from './server.js';
 import { createMemoryStore, createMongoStore } from './leaderboard/store.js';
 import { createReconnectingStore } from './leaderboard/connect.js';
 
-try { process.loadEnvFile(); } catch {} // .env is for local runs; hosts set the variables themselves
+try {
+  process.loadEnvFile();
+} catch {} // .env is for local runs; hosts set the variables themselves
 const { port, mongoUri, allowedOrigin, proxyHops } = loadConfig();
 
 // With a database configured there is no memory fallback: while it is down the leaderboard answers 503.
@@ -20,7 +22,7 @@ const shutdown = () => {
   for (const socket of server.sockets.clients) socket.close(1001);
   server.close();
   server.closeAllConnections();
-  store.close().catch(error => console.log('store close failed:', error.message));
+  store.close().catch((error) => console.log('store close failed:', error.message));
 };
 process.once('SIGTERM', shutdown);
 process.once('SIGINT', shutdown);

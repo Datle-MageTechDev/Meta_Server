@@ -6,7 +6,8 @@ export const defaultLimits = { maxScore: 500000, maxTimeMs: 86400000 };
 
 const isInt = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 
-export const isDeviceId = value => typeof value === 'string' && value.length >= 1 && value.length <= deviceIdMaxLength;
+export const isDeviceId = (value) =>
+  typeof value === 'string' && value.length >= 1 && value.length <= deviceIdMaxLength;
 
 /** Checks a POST /scores body. Returns { ok: true, value } or { ok: false, error }. */
 export const parseScore = (body, limits = defaultLimits) => {

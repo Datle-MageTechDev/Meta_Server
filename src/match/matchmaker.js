@@ -7,7 +7,9 @@ export const createMatchmaker = ({ send }) => {
   const waiting = new Map(); // mode -> the conn waiting for an opponent in that queue
   let nextId = 1;
 
-  const leaveQueues = conn => { for (const [mode, c] of waiting) if (c === conn) waiting.delete(mode); };
+  const leaveQueues = (conn) => {
+    for (const [mode, c] of waiting) if (c === conn) waiting.delete(mode);
+  };
 
   const endMatch = (matchId, reason, result) => {
     const match = matches.get(matchId);
@@ -24,14 +26,23 @@ export const createMatchmaker = ({ send }) => {
     if (player.matchId) return;
     leaveQueues(conn);
     const other = waiting.get(mode);
-    if (!other) { waiting.set(mode, conn); send(conn, 'queue.waiting', {}, {}); return; }
+    if (!other) {
+      waiting.set(mode, conn);
+      send(conn, 'queue.waiting', {}, {});
+      return;
+    }
     waiting.delete(mode);
     const matchId = `m${nextId++}`;
     const conns = [other, conn];
     matches.set(matchId, { conns, seq: 0 });
     conns.forEach((c, i) => {
       players.get(c).matchId = matchId;
-      send(c, 'match.found', { matchId, opponent: { name: players.get(conns[1 - i]).name }, host: i === 0 }, { matchId });
+      send(
+        c,
+        'match.found',
+        { matchId, opponent: { name: players.get(conns[1 - i]).name }, host: i === 0 },
+        { matchId },
+      );
     });
   };
 
@@ -52,20 +63,31 @@ export const createMatchmaker = ({ send }) => {
           break;
         }
         // One queue per mode, so a demo tab and Battle never meet.
-        case 'queue.join': join(conn, player, String(payload?.mode ?? '')); break;
-        case 'queue.leave': leaveQueues(conn); break;
+        case 'queue.join':
+          join(conn, player, String(payload?.mode ?? ''));
+          break;
+        case 'queue.leave':
+          leaveQueues(conn);
+          break;
         case 'match.action': {
           const match = matches.get(player.matchId);
           if (!match) break;
           const seq = ++match.seq;
           // A cursor is for the other player only: the sender already knows where it is.
-          const targets = payload?.cursor ? match.conns.filter(c => c !== conn) : match.conns;
-          for (const c of targets) send(c, 'match.event', { from: player.name, action: payload }, { matchId: player.matchId, seq });
+          const targets = payload?.cursor ? match.conns.filter((c) => c !== conn) : match.conns;
+          for (const c of targets)
+            send(c, 'match.event', { from: player.name, action: payload }, { matchId: player.matchId, seq });
           break;
         }
-        case 'match.result': endMatch(player.matchId, 'normal', 'draw'); break;
-        case 'match.leave': endMatch(player.matchId, 'forfeit', 'win'); break;
-        case 'ping': send(conn, 'pong', {}, {}); break;
+        case 'match.result':
+          endMatch(player.matchId, 'normal', 'draw');
+          break;
+        case 'match.leave':
+          endMatch(player.matchId, 'forfeit', 'win');
+          break;
+        case 'ping':
+          send(conn, 'pong', {}, {});
+          break;
       }
     },
     disconnect(conn) {
