@@ -4,8 +4,8 @@
 // Minimal WebSocket (text frames only, no fragments) so the repo needs no new dependency.
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { createHandler, isLeaderboardPath } from './leaderboard/handler.js';
-import { createMemoryStore, createMongoStore } from './leaderboard/store.js';
+import { createHandler, isLeaderboardPath } from './src/leaderboard/handler.js';
+import { createMemoryStore, createMongoStore } from './src/leaderboard/store.js';
 
 const PORT = Number(process.env.PORT || 8787);
 // Leaderboard store: memory (lost on restart) until MongoDB is connected, when MONGODB_URI is set. The port opens at once:
